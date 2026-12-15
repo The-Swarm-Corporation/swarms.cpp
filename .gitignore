@@ -64,5 +64,5 @@ vcpkg_installed/
 *.dwo
 
 # test output & cache
-Testing/
+/Testing/
 .cache/

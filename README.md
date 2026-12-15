@@ -188,6 +188,23 @@ $ ./build/mixture_of_agents_example ollama/llama3
 
 The source is in [`examples/`](examples/). Each one takes an optional model string.
 
+## Benchmarks
+
+On framework overhead alone, swarms.cpp is 7–11x faster per call and per workflow, starts about 100x faster, reaches its first answer about 200x sooner from a cold start, and uses about 7x less memory. With a real hosted model, though, the whole run is only about 1.1x faster, because the model's response time dominates.
+
+| Benchmark | Python swarms | swarms.cpp | Speedup |
+|---|---:|---:|---:|
+| Process start + load framework | 268 ms | 2.78 ms | **96x** |
+| Cold start to first answer | 1,237 ms | 5.73 ms | **216x** |
+| `Agent.run`, 1 call | 1.32 ms | 189 µs | **7.0x** |
+| SequentialWorkflow, 5 agents | 8.04 ms | 1.05 ms | **7.7x** |
+| ConcurrentWorkflow, 100 agents | 143 ms | 13.91 ms | **10.3x** |
+| MixtureOfAgents, 3 experts x 3 layers | 15.74 ms | 1.73 ms | **9.1x** |
+| ConcurrentWorkflow, 50 agents, 1 s model latency | 1,100 ms | 1,017 ms | **1.1x** |
+| Peak memory, 100 concurrent agents | 233 MB | 32 MB | **7x less** |
+
+Both frameworks call the same local mock LLM server, so only framework time differs. Apple M3 Pro, Python swarms 18.0.1. Method, every scenario and how to reproduce are in [`benchmarks/`](benchmarks/README.md).
+
 ## Test
 
 ```bash

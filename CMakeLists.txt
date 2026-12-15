@@ -18,6 +18,7 @@ endif()
 
 option(SWARMS_BUILD_EXAMPLES "Build the examples" ${SWARMS_IS_TOP_LEVEL})
 option(SWARMS_BUILD_TESTS "Build the unit tests" ${SWARMS_IS_TOP_LEVEL})
+option(SWARMS_BUILD_BENCHMARKS "Build the benchmark harness" OFF)
 
 find_package(CURL REQUIRED)
 find_package(Threads REQUIRED)
@@ -62,6 +63,11 @@ if(SWARMS_BUILD_EXAMPLES)
     add_executable(${example}_example examples/${example}.cc)
     target_link_libraries(${example}_example PRIVATE swarms::swarms)
   endforeach()
+endif()
+
+if(SWARMS_BUILD_BENCHMARKS)
+  add_executable(swarms_benchmark benchmarks/swarms_benchmark.cc)
+  target_link_libraries(swarms_benchmark PRIVATE swarms::swarms)
 endif()
 
 if(SWARMS_BUILD_TESTS)

@@ -68,6 +68,7 @@ swarms/
   *_test.cc         GoogleTest tests, next to the code they test
   testing/          Test-only helpers
 examples/           One runnable program per feature
+benchmarks/         swarms.cpp vs Python swarms, against a mock LLM server
 ```
 
 ## The style guide, condensed
