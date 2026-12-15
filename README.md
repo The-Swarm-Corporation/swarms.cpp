@@ -1,10 +1,8 @@
 ## swarms.cpp
 
-A minimal implementation of <a href="https://github.com/kyegomez/swarms">Swarms</a>, the multi-agent framework, in C++20.
+A minimal implementation of <a href="https://github.com/kyegomez/swarms">Swarms</a>, the multi-agent framework, in C++20. It brings agents and multi-agent workflows to code that can't carry a Python runtime, such as native apps, game engines, robotics stacks and C++ services, and keeps the whole framework small enough to read in an afternoon.
 
-It comes with a <a href="https://github.com/The-Swarm-Corporation/RouteHub">RouteHub</a>-style model router, so an agent moves between Claude, GPT, Gemini, Llama on Groq, a local Ollama model and 15 other providers by changing one string. On top of it sit `Agent`, `Conversation`, `SequentialWorkflow`, `ConcurrentWorkflow` and <a href="https://arxiv.org/abs/2406.04692">Mixture of Agents</a>.
-
-The only dependency is libcurl. No exceptions, no global configuration, and every line follows the <a href="https://google.github.io/styleguide/cppguide.html">Google C++ Style Guide</a>.
+Every model call goes through a <a href="https://github.com/The-Swarm-Corporation/RouteHub">RouteHub</a>-style router, so an agent moves between Claude, GPT, Gemini, Llama on Groq, a local Ollama model and 15 other providers by changing one string. On top of it sit `Agent`, `Conversation`, `SequentialWorkflow`, `ConcurrentWorkflow` and <a href="https://arxiv.org/abs/2406.04692">Mixture of Agents</a>, with concurrent agents running on real threads. The only dependency is libcurl, errors come back as `Status` values instead of exceptions, nothing is configured globally, and the code follows the <a href="https://google.github.io/styleguide/cppguide.html">Google C++ Style Guide</a> throughout.
 
 ## Install
 
