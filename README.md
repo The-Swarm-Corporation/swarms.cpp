@@ -213,16 +213,6 @@ $ ctest --test-dir build --output-on-failure
 
 The tests are hermetic: no network and no keys. Contributors should read [`AGENTS.md`](AGENTS.md) first.
 
-## Todo
-
-- [x] model router with native Claude support and retries
-- [x] Agent, Conversation
-- [x] Sequential, Concurrent and Mixture-of-Agents workflows
-- [ ] streaming
-- [ ] tool calling
-- [ ] a bounded thread pool for very large concurrent swarms
-- [ ] AgentRearrange, GroupChat, HierarchicalSwarm
-
 ## Citations
 
 ```bibtex
