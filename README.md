@@ -2,7 +2,7 @@
 
 A minimal implementation of <a href="https://github.com/kyegomez/swarms">Swarms</a>, the multi-agent framework, in C++20. It brings agents and multi-agent workflows to code that can't carry a Python runtime, such as native apps, game engines, robotics stacks and C++ services, and keeps the whole framework small enough to read in an afternoon.
 
-Every model call goes through a <a href="https://github.com/The-Swarm-Corporation/RouteHub">RouteHub</a>-style router, so an agent moves between Claude, GPT, Gemini, Llama on Groq, a local Ollama model and 15 other providers by changing one string. On top of it sit `Agent`, `Conversation`, `SequentialWorkflow`, `ConcurrentWorkflow` and <a href="https://arxiv.org/abs/2406.04692">Mixture of Agents</a>, with concurrent agents running on real threads. The only dependency is libcurl, errors come back as `Status` values instead of exceptions, nothing is configured globally, and the code follows the <a href="https://google.github.io/styleguide/cppguide.html">Google C++ Style Guide</a> throughout.
+Every model call goes through a single router, so an agent moves between Claude, GPT, Gemini, Llama on Groq, a local Ollama model and 15 other providers by changing one string. On top of it sit `Agent`, `Conversation`, `SequentialWorkflow`, `ConcurrentWorkflow` and Mixture of Agents, with concurrent agents running on real threads. The only dependency is libcurl, errors come back as `Status` values instead of exceptions, nothing is configured globally, and the code follows the Google C++ Style Guide throughout.
 
 ## Install
 
@@ -198,7 +198,7 @@ The tests are hermetic: no network and no keys. Contributors should read [`AGENT
 
 ## Todo
 
-- [x] RouteHub-style router, native Claude support, retries
+- [x] model router with native Claude support and retries
 - [x] Agent, Conversation
 - [x] Sequential, Concurrent and Mixture-of-Agents workflows
 - [ ] streaming
@@ -215,17 +215,6 @@ The tests are hermetic: no network and no keys. Contributors should read [`AGENT
     year    = {2022},
     howpublished = {\url{https://github.com/kyegomez/swarms}},
     note    = {Documentation available at \url{https://docs.swarms.world}}
-}
-```
-
-```bibtex
-@misc{gomez2026routehub,
-    title   = {RouteHub: A Low-Overhead, SDK-Native LLM Gateway for Agentic Workloads},
-    author  = {Gomez, Kye and Grandhi, Shryuk and Gazali, Ayaan},
-    year    = {2026},
-    month   = oct,
-    howpublished = {\url{https://github.com/The-Swarm-Corporation/RouteHub/blob/main/docs/routehub.pdf}},
-    note    = {The Swarm Corporation}
 }
 ```
 
