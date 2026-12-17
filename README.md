@@ -71,6 +71,30 @@ swarms::StatusOr<std::string> answer = analyst.Run("What drives free cash flow?"
 
 Agents remember earlier tasks, so a follow-up `Run` can say "which of those...". `ClearMemory()` starts over.
 
+Give an agent tools so the model can call C++ functions and act on their results
+
+```cpp
+swarms::Tool get_weather{
+    .name = "get_weather",
+    .description = "Current weather for a city.",
+    .parameters = swarms::Json::Object{
+        {"type", "object"},
+        {"properties", swarms::Json::Object{
+            {"city", swarms::Json::Object{{"type", "string"}}}}},
+        {"required", swarms::Json::Array{"city"}},
+    },
+    .handler = [](const swarms::Json& args) -> swarms::StatusOr<std::string> {
+      return LookUpWeather(args["city"].AsString());
+    },
+};
+
+swarms::Agent assistant({
+    .agent_name = "Assistant",
+    .model_name = "claude-opus-5-5",
+    .tools = {get_weather},
+});
+```
+
 Sequential workflow. Each agent sees the task and every earlier agent's output
 
 ```cpp
@@ -184,6 +208,7 @@ $ ./build/agent_example gpt-4o-mini
 $ ./build/sequential_workflow_example
 $ ./build/concurrent_workflow_example
 $ ./build/mixture_of_agents_example ollama/llama3
+$ ./build/tool_calling_example
 ```
 
 The source is in [`examples/`](examples/). Each one takes an optional model string.

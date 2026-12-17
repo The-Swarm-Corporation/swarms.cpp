@@ -59,7 +59,8 @@ if(SWARMS_BUILD_EXAMPLES)
       completion
       concurrent_workflow
       mixture_of_agents
-      sequential_workflow)
+      sequential_workflow
+      tool_calling)
     add_executable(${example}_example examples/${example}.cc)
     target_link_libraries(${example}_example PRIVATE swarms::swarms)
   endforeach()

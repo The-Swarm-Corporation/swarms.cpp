@@ -18,21 +18,26 @@ namespace swarms {
 
 // Builds an OpenAI Chat Completions request body. `provider` decides how the
 // token limit is spelled: OpenAI itself takes `max_completion_tokens`, every
-// compatible server takes `max_tokens`.
+// compatible server takes `max_tokens`. Includes tool schemas and serializes
+// assistant tool calls and "tool" result messages when present.
 Json BuildOpenAiRequestBody(const CompletionRequest& request,
                             std::string_view provider, std::string_view model);
 
-// Reads an OpenAI Chat Completions response body.
+// Reads an OpenAI Chat Completions response body, including any `tool_calls`.
 StatusOr<CompletionResponse> ParseOpenAiResponseBody(const Json& body);
 
 // Builds an Anthropic Messages request body. System messages move to the
 // top-level `system` field, consecutive messages from the same role are
-// joined, and any role other than "assistant" is sent as "user".
+// joined, tool results for an assistant turn are grouped into one "user"
+// message of `tool_result` blocks, and assistant `raw_content` blocks are
+// preserved unchanged.
 Json BuildAnthropicRequestBody(const CompletionRequest& request,
                                std::string_view model);
 
 // Reads an Anthropic Messages response body. Text blocks are joined into
-// `content`; `stop_reason` maps to an OpenAI-style `finish_reason`.
+// `content`, `tool_use` blocks populate `tool_calls`, `raw_content` keeps the
+// raw content blocks, and `stop_reason` maps to an OpenAI-style
+// `finish_reason`.
 StatusOr<CompletionResponse> ParseAnthropicResponseBody(const Json& body);
 
 // True for Claude models that accept server-side refusal fallbacks, which
