@@ -24,6 +24,10 @@ void Conversation::Add(std::string role, std::string content) {
   messages_.push_back({std::move(role), std::move(content)});
 }
 
+void Conversation::Add(Message message) {
+  messages_.push_back(std::move(message));
+}
+
 void Conversation::Clear() { messages_.clear(); }
 
 std::string Conversation::GetFinalMessageContent() const {
@@ -62,8 +66,27 @@ std::string Conversation::ToString() const {
 Json Conversation::ToJson() const {
   Json json = Json::Array{};
   for (const Message& message : messages_) {
-    json.PushBack(
-        Json::Object{{"role", message.role}, {"content", message.content}});
+    Json entry =
+        Json::Object{{"role", message.role}, {"content", message.content}};
+    if (!message.tool_calls.empty()) {
+      Json calls = Json::Array{};
+      for (const ToolCall& call : message.tool_calls) {
+        calls.PushBack(Json::Object{
+            {"id", call.id},
+            {"name", call.name},
+            {"arguments", call.arguments},
+        });
+      }
+      entry.Set("tool_calls", std::move(calls));
+    }
+    if (!message.tool_call_id.empty()) {
+      entry.Set("tool_call_id", message.tool_call_id);
+    }
+    if (message.is_error) entry.Set("is_error", true);
+    if (!message.raw_content.is_null()) {
+      entry.Set("raw_content", message.raw_content);
+    }
+    json.PushBack(std::move(entry));
   }
   return json;
 }
@@ -78,7 +101,26 @@ StatusOr<Conversation> Conversation::FromJson(const Json& json) {
       return InvalidArgumentError(
           "each message needs string \"role\" and \"content\" fields");
     }
-    conversation.Add(item["role"].AsString(), item["content"].AsString());
+    Message message;
+    message.role = item["role"].AsString();
+    message.content = item["content"].AsString();
+    if (item["tool_calls"].is_array()) {
+      for (const Json& call_json : item["tool_calls"].items()) {
+        message.tool_calls.push_back({
+            .id = call_json["id"].AsString(),
+            .name = call_json["name"].AsString(),
+            .arguments = call_json["arguments"],
+        });
+      }
+    }
+    if (item["tool_call_id"].is_string()) {
+      message.tool_call_id = item["tool_call_id"].AsString();
+    }
+    if (item["is_error"].is_bool()) {
+      message.is_error = item["is_error"].AsBool();
+    }
+    if (item.Contains("raw_content")) message.raw_content = item["raw_content"];
+    conversation.Add(std::move(message));
   }
   return conversation;
 }

@@ -9,6 +9,8 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <deque>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -39,6 +41,14 @@ class FakeLlm {
 
   FakeLlm(const FakeLlm&) = delete;
   FakeLlm& operator=(const FakeLlm&) = delete;
+
+  // Queues a scripted response for model "fake/<id>". Each request pops the
+  // next queued response; when the queue is empty, the default "<id> output"
+  // response is returned.
+  void EnqueueResponse(std::string id, StatusOr<CompletionResponse> response) {
+    std::lock_guard<std::mutex> lock(mu_);
+    scripted_responses_[std::move(id)].push_back(std::move(response));
+  }
 
   // Requests for model "fake/<id>" fail with UNAVAILABLE.
   void FailFor(std::string id) {
@@ -93,6 +103,16 @@ class FakeLlm {
     if (failing_ids_.contains(request.model)) {
       return UnavailableError(request.model + " is down");
     }
+    if (auto it = scripted_responses_.find(request.model);
+        it != scripted_responses_.end() && !it->second.empty()) {
+      StatusOr<CompletionResponse> scripted = std::move(it->second.front());
+      it->second.pop_front();
+      if (scripted.ok()) {
+        if (scripted->model.empty()) scripted->model = request.model;
+        if (scripted->provider.empty()) scripted->provider = "fake";
+      }
+      return scripted;
+    }
     CompletionResponse response;
     response.model = request.model;
     response.provider = "fake";
@@ -105,6 +125,8 @@ class FakeLlm {
   mutable std::mutex mu_;
   std::condition_variable arrived_changed_;
   std::vector<CompletionRequest> requests_;
+  std::map<std::string, std::deque<StatusOr<CompletionResponse>>>
+      scripted_responses_;
   std::set<std::string> failing_ids_;
   std::set<std::string> refusing_ids_;
   int rendezvous_count_ = 0;

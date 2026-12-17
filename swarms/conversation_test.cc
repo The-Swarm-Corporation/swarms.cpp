@@ -59,6 +59,27 @@ TEST(ConversationTest, RoundTripsThroughJson) {
   ASSERT_TRUE(copy.ok()) << copy.status();
   EXPECT_EQ(copy->messages(), conversation.messages());
 
+  Conversation with_tools;
+  with_tools.Add({
+      .role = "Assistant",
+      .content = "",
+      .tool_calls = {{.id = "call_1",
+                      .name = "get_weather",
+                      .arguments = Json::Object{{"city", "Tokyo"}}}},
+      .raw_content = Json::Array{Json::Object{{"type", "thinking"},
+                                              {"thinking", "Check Tokyo."}}},
+  });
+  with_tools.Add({
+      .role = "tool",
+      .content = "Error: offline",
+      .tool_call_id = "call_1",
+      .is_error = true,
+  });
+  StatusOr<Conversation> tools_copy =
+      Conversation::FromJson(with_tools.ToJson());
+  ASSERT_TRUE(tools_copy.ok()) << tools_copy.status();
+  EXPECT_EQ(tools_copy->messages(), with_tools.messages());
+
   EXPECT_FALSE(Conversation::FromJson(Json::Object{}).ok());
   EXPECT_FALSE(
       Conversation::FromJson(Json::Array{Json::Object{{"role", "x"}}}).ok());

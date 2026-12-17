@@ -3,9 +3,12 @@
 
 #include "swarms/wire_format.h"
 
+#include <utility>
+
 #include "gtest/gtest.h"
 #include "swarms/json.h"
 #include "swarms/llm.h"
+#include "swarms/message.h"
 #include "swarms/status.h"
 
 namespace swarms {
@@ -83,6 +86,108 @@ TEST(OpenAiWireFormatTest, RejectsResponseWithoutChoices) {
   EXPECT_FALSE(ParseOpenAiResponseBody(body).ok());
 }
 
+TEST(OpenAiWireFormatTest, SerializesToolsAndToolHistory) {
+  CompletionRequest request;
+  request.model = "gpt-4o";
+  request.tools = {{
+      .name = "get_weather",
+      .description = "Current weather for a city.",
+      .parameters =
+          Json::Object{
+              {"type", "object"},
+              {"properties",
+               Json::Object{{"city", Json::Object{{"type", "string"}}}}},
+              {"required", Json::Array{"city"}},
+          },
+      .strict = true,
+  }};
+  Message assistant_turn;
+  assistant_turn.role = "assistant";
+  assistant_turn.tool_calls = {
+      {.id = "call_1",
+       .name = "get_weather",
+       .arguments = Json::Object{{"city", "Tokyo"}}},
+      {.id = "call_2",
+       .name = "get_weather",
+       .arguments = Json::Object{{"city", "Paris"}}},
+  };
+  request.messages = {
+      {"user", "Weather in Tokyo and Paris?"},
+      std::move(assistant_turn),
+      {.role = "tool", .content = "22C sunny", .tool_call_id = "call_1"},
+      {.role = "tool",
+       .content = "Error: service unavailable",
+       .tool_call_id = "call_2",
+       .is_error = true},
+  };
+
+  const Json body = BuildOpenAiRequestBody(request, "openai", "gpt-4o");
+  ASSERT_EQ(body["tools"].size(), 1u);
+  EXPECT_EQ(body["tools"][0]["type"].AsString(), "function");
+  EXPECT_EQ(body["tools"][0]["function"]["name"].AsString(), "get_weather");
+  EXPECT_TRUE(body["tools"][0]["function"]["strict"].AsBool());
+  EXPECT_FALSE(body.Contains("tool_choice"));
+
+  ASSERT_EQ(body["messages"].size(), 4u);
+  const Json& assistant_msg = body["messages"][1];
+  EXPECT_EQ(assistant_msg["role"].AsString(), "assistant");
+  EXPECT_TRUE(assistant_msg["content"].is_null());
+  ASSERT_EQ(assistant_msg["tool_calls"].size(), 2u);
+  EXPECT_EQ(assistant_msg["tool_calls"][0]["id"].AsString(), "call_1");
+  EXPECT_EQ(
+      *Json::Parse(
+          assistant_msg["tool_calls"][0]["function"]["arguments"].AsString()),
+      Json(Json::Object{{"city", "Tokyo"}}));
+  EXPECT_EQ(body["messages"][2]["role"].AsString(), "tool");
+  EXPECT_EQ(body["messages"][2]["tool_call_id"].AsString(), "call_1");
+  EXPECT_EQ(body["messages"][2]["content"].AsString(), "22C sunny");
+  EXPECT_EQ(body["messages"][3]["tool_call_id"].AsString(), "call_2");
+}
+
+TEST(OpenAiWireFormatTest, ParsesSingleAndParallelToolCalls) {
+  const Json body = *Json::Parse(R"({
+      "id": "chatcmpl-tools", "model": "gpt-4o",
+      "choices": [{"index": 0, "finish_reason": "tool_calls",
+                   "message": {
+                     "role": "assistant", "content": null,
+                     "tool_calls": [
+                       {"id": "call_1", "type": "function",
+                        "function": {
+                          "name": "get_weather",
+                          "arguments": "{\"city\":\"New \\\"York\\\"\"}"
+                        }},
+                       {"id": "call_2", "type": "function",
+                        "function": {"name": "get_weather",
+                                     "arguments": "{\"city\":\"Tokyo\"}"}}
+                     ]}}],
+      "usage": {"prompt_tokens": 12, "completion_tokens": 8,
+                "total_tokens": 20}})");
+  StatusOr<CompletionResponse> response = ParseOpenAiResponseBody(body);
+  ASSERT_TRUE(response.ok()) << response.status();
+  EXPECT_EQ(response->finish_reason, "tool_calls");
+  ASSERT_EQ(response->tool_calls.size(), 2u);
+  EXPECT_EQ(response->tool_calls[0].id, "call_1");
+  EXPECT_EQ(response->tool_calls[0].name, "get_weather");
+  EXPECT_EQ(response->tool_calls[0].arguments["city"].AsString(),
+            "New \"York\"");
+  EXPECT_EQ(response->tool_calls[1].id, "call_2");
+  EXPECT_EQ(response->tool_calls[1].arguments["city"].AsString(), "Tokyo");
+}
+
+TEST(OpenAiWireFormatTest, RejectsMalformedToolArguments) {
+  const Json body = *Json::Parse(R"({
+      "id": "chatcmpl-bad", "model": "gpt-4o",
+      "choices": [{"index": 0, "finish_reason": "tool_calls",
+                   "message": {
+                     "role": "assistant", "content": null,
+                     "tool_calls": [
+                       {"id": "call_1", "type": "function",
+                        "function": {"name": "get_weather",
+                                     "arguments": "{not json"}}
+                     ]}}]})");
+  EXPECT_FALSE(ParseOpenAiResponseBody(body).ok());
+}
+
 TEST(AnthropicWireFormatTest, BuildsMessagesBody) {
   CompletionRequest request = MakeRequest();
   request.messages.insert(request.messages.begin() + 1,
@@ -151,6 +256,107 @@ TEST(AnthropicWireFormatTest, MapsStopReasons) {
         Json::Object{{"content", Json::Array{}}, {"stop_reason", stop_reason}};
     EXPECT_EQ(ParseAnthropicResponseBody(body)->finish_reason, finish_reason);
   }
+}
+
+TEST(AnthropicWireFormatTest, ParsesToolUseAndPreservesThinkingBlocks) {
+  const Json body = *Json::Parse(R"({
+      "id": "msg_tools", "type": "message", "model": "claude-opus-5-5",
+      "content": [
+        {"type": "thinking", "thinking": "Check both cities.",
+         "signature": "sig-123"},
+        {"type": "text", "text": "Checking weather..."},
+        {"type": "tool_use", "id": "toolu_1", "name": "get_weather",
+         "input": {"city": "Tokyo"}},
+        {"type": "tool_use", "id": "toolu_2", "name": "get_weather",
+         "input": {"city": "Paris"}}
+      ],
+      "stop_reason": "tool_use",
+      "usage": {"input_tokens": 20, "output_tokens": 15}})");
+  StatusOr<CompletionResponse> response = ParseAnthropicResponseBody(body);
+  ASSERT_TRUE(response.ok()) << response.status();
+  EXPECT_EQ(response->content, "Checking weather...");
+  EXPECT_EQ(response->finish_reason, "tool_calls");
+  ASSERT_EQ(response->tool_calls.size(), 2u);
+  EXPECT_EQ(response->tool_calls[0].id, "toolu_1");
+  EXPECT_EQ(response->tool_calls[0].name, "get_weather");
+  EXPECT_EQ(response->tool_calls[0].arguments["city"].AsString(), "Tokyo");
+  EXPECT_EQ(response->tool_calls[1].id, "toolu_2");
+  EXPECT_EQ(response->tool_calls[1].arguments["city"].AsString(), "Paris");
+  EXPECT_EQ(response->raw_content, body["content"]);
+}
+
+TEST(AnthropicWireFormatTest, SerializesToolsRawBlocksAndGroupedToolResults) {
+  const Json raw_blocks = Json::Array{
+      Json::Object{{"type", "thinking"},
+                   {"thinking", "Check both cities."},
+                   {"signature", "sig-123"}},
+      Json::Object{{"type", "tool_use"},
+                   {"id", "toolu_1"},
+                   {"name", "get_weather"},
+                   {"input", Json::Object{{"city", "Tokyo"}}}},
+      Json::Object{{"type", "tool_use"},
+                   {"id", "toolu_2"},
+                   {"name", "get_weather"},
+                   {"input", Json::Object{{"city", "Paris"}}}},
+  };
+  CompletionRequest request;
+  request.model = "claude-opus-5-5";
+  request.tools = {{
+      .name = "get_weather",
+      .description = "Current weather for a city.",
+      .parameters =
+          Json::Object{
+              {"type", "object"},
+              {"properties",
+               Json::Object{{"city", Json::Object{{"type", "string"}}}}},
+              {"required", Json::Array{"city"}},
+          },
+      .strict = true,
+  }};
+  Message assistant_turn;
+  assistant_turn.role = "assistant";
+  assistant_turn.tool_calls = {
+      {.id = "toolu_1",
+       .name = "get_weather",
+       .arguments = Json::Object{{"city", "Tokyo"}}},
+      {.id = "toolu_2",
+       .name = "get_weather",
+       .arguments = Json::Object{{"city", "Paris"}}},
+  };
+  assistant_turn.raw_content = raw_blocks;
+  request.messages = {
+      {"user", "Weather in Tokyo and Paris?"},
+      std::move(assistant_turn),
+      {.role = "tool", .content = "22C sunny", .tool_call_id = "toolu_1"},
+      {.role = "tool",
+       .content = "Error: NOT_FOUND: unknown city",
+       .tool_call_id = "toolu_2",
+       .is_error = true},
+  };
+
+  const Json body = BuildAnthropicRequestBody(request, "claude-opus-5-5");
+  ASSERT_EQ(body["tools"].size(), 1u);
+  EXPECT_EQ(body["tools"][0]["name"].AsString(), "get_weather");
+  EXPECT_EQ(body["tools"][0]["input_schema"]["type"].AsString(), "object");
+  EXPECT_TRUE(body["tools"][0]["strict"].AsBool());
+  EXPECT_FALSE(body.Contains("tool_choice"));
+
+  // Assistant turn preserves raw blocks verbatim, and both tool results are
+  // grouped into a single user message.
+  ASSERT_EQ(body["messages"].size(), 3u);
+  EXPECT_EQ(body["messages"][1]["role"].AsString(), "assistant");
+  EXPECT_EQ(body["messages"][1]["content"], raw_blocks);
+
+  const Json& result_turn = body["messages"][2];
+  EXPECT_EQ(result_turn["role"].AsString(), "user");
+  ASSERT_EQ(result_turn["content"].size(), 2u);
+  EXPECT_EQ(result_turn["content"][0]["type"].AsString(), "tool_result");
+  EXPECT_EQ(result_turn["content"][0]["tool_use_id"].AsString(), "toolu_1");
+  EXPECT_EQ(result_turn["content"][0]["content"].AsString(), "22C sunny");
+  EXPECT_FALSE(result_turn["content"][0].Contains("is_error"));
+  EXPECT_EQ(result_turn["content"][1]["type"].AsString(), "tool_result");
+  EXPECT_EQ(result_turn["content"][1]["tool_use_id"].AsString(), "toolu_2");
+  EXPECT_TRUE(result_turn["content"][1]["is_error"].AsBool());
 }
 
 TEST(StatusFromHttpErrorTest, MapsCodesAndExtractsMessages) {

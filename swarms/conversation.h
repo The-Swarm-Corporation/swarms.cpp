@@ -39,6 +39,8 @@ class Conversation {
 
   // Appends a message from `role`.
   void Add(std::string role, std::string content);
+  // Appends a complete `Message`, preserving any tool calls or tool metadata.
+  void Add(Message message);
 
   // Removes every message, including the system prompt.
   void Clear();

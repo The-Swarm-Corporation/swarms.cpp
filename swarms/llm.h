@@ -43,13 +43,27 @@
 
 namespace swarms {
 
+// Schema describing one tool a model may call.
+struct ToolDefinition {
+  std::string name;
+  std::string description;
+  // JSON Schema describing the arguments object (e.g. type: "object",
+  // properties: {...}, required: [...]). When null, sent as an empty object
+  // schema.
+  Json parameters;
+  // When true, requests provider-side strict schema validation.
+  bool strict = false;
+};
+
 // One chat completion request. Only `model` and `messages` are required.
 struct CompletionRequest {
   // A provider-prefixed model string, such as "groq/llama-3.3-70b-versatile",
   // or a well-known bare name, such as "gpt-4o" or "claude-opus-5-5".
   std::string model;
-  // Roles are "system", "user" and "assistant".
+  // Roles are "system", "user", "assistant" and "tool".
   std::vector<Message> messages;
+  // Tools the model may invoke. Empty disables tool calling.
+  std::vector<ToolDefinition> tools;
 
   // Maximum tokens to generate. Unset uses the provider's default, except
   // for Anthropic, which requires a value and gets 16000.
@@ -104,8 +118,13 @@ struct CompletionResponse {
   std::string model;
   // The provider that served the request, such as "anthropic".
   std::string provider;
-  // The generated text.
+  // The generated text. May be empty when the model only requests tool calls.
   std::string content;
+  // Tool calls requested by the model, in the order returned.
+  std::vector<ToolCall> tool_calls;
+  // Provider-native assistant content blocks (for Anthropic, the `content`
+  // array including any thinking and tool_use blocks) to preserve across turns.
+  Json raw_content;
   // "stop", "length", "tool_calls" or "content_filter" (the model declined).
   std::string finish_reason;
   Usage usage;

@@ -4,16 +4,49 @@
 #ifndef SWARMS_AGENT_H_
 #define SWARMS_AGENT_H_
 
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "swarms/conversation.h"
+#include "swarms/json.h"
 #include "swarms/llm.h"
 #include "swarms/status.h"
 
 namespace swarms {
+
+// A function an `Agent` can invoke when the model requests it.
+//
+//   swarms::Tool get_weather{
+//       .name = "get_weather",
+//       .description = "Current weather for a city.",
+//       .parameters = swarms::Json::Object{
+//           {"type", "object"},
+//           {"properties", swarms::Json::Object{
+//               {"city", swarms::Json::Object{{"type", "string"}}}}},
+//           {"required", swarms::Json::Array{"city"}},
+//       },
+//       .handler = [](const swarms::Json& args)
+//           -> swarms::StatusOr<std::string> {
+//         return LookUpWeather(args["city"].AsString());
+//       },
+//   };
+struct Tool {
+  std::string name;
+  std::string description;
+  // JSON Schema describing the arguments object passed to `handler`.
+  Json parameters;
+  // Runs the tool with parsed JSON arguments. Returning a non-OK status sends
+  // an error tool result back to the model so it can recover rather than
+  // aborting `Agent::Run`. Must be thread-safe when the model calls multiple
+  // tools in one turn.
+  std::function<StatusOr<std::string>(const Json&)> handler;
+  // When true, requests provider-side strict schema validation.
+  bool strict = false;
+};
 
 // Settings for an `Agent`. Designated initializers must list fields in the
 // order they are declared here.
@@ -29,6 +62,11 @@ struct AgentConfig {
   // Model calls per `Run`. Each extra loop asks the model to review and
   // improve its previous answer.
   int max_loops = 1;
+  // Tools the agent may call during `Run`.
+  std::vector<Tool> tools;
+  // Maximum tool-call round trips per loop before failing with
+  // RESOURCE_EXHAUSTED.
+  int max_tool_iterations = 10;
 
   // Passed through to `CompletionRequest`; see swarms/llm.h.
   std::optional<int> max_tokens;
